@@ -290,7 +290,7 @@ const CONFIG={
     files:Object.fromEntries(['g_run1','g_run2','g_run3','g_run4','g_run5','g_run6','g_run7','g_run8','g_jump','g_fall','g_hero','g_ride','g_horse','g_horse2','g_shoe','g_shoe2','g_shoeride1','g_shoeride2','gacha_idle',
       'bot_a','bot_b','bot_blink','bot_happy','bot_zap_a','bot_zap_b','battery',
       // 제미나이로 새로 그린 적·보스·아이템·물속 그림 (없으면 예전 벡터 그림으로 그림)
-      'v_bean','v_cup','v_troll','v_kick','v_flower','b_lava','b_cup','b_troll',
+      'v_bean','v_bean_w1','v_bean_w2','v_bean_w3','v_bean_w4','v_bean_w5','v_bean_w6','v_cup','v_troll','v_kick','v_flower','b_lava','b_cup','b_troll',
       'i_coin','i_coin_s','i_ginseng','i_chicken','i_lemonade','i_ramen','i_shoe','i_heart',
       'w_otter','w_fish1','w_fish2','w_fish_gold','w_pira',
       // 거리 건물은 원래 그림 사용. 제미나이 건물로 바꾸려면 아래 줄의 // 를 지우고 bld_*.png 를 넣으면 됨
@@ -1941,6 +1941,9 @@ function drawFlower(e){ // 구르는 꽃: 착한 꽃이라 밟으면 감점
 function drawEnemy(e){if(e.kind==='kick')drawKick(e);else if(e.kind==='troll')drawTroll(e);else if(e.kind==='flower')drawFlower(e);else drawBean(e)}
 function drawBean(e){ // 탄원두: 까맣게 탄 원두, 갈라진 틈에서 불씨
   if(e.skin==='cup'){drawCupEnemy(e);return}
+  // 걷기 6프레임(ChatGPT로 그리고 Sprite Gen 방식으로 배경 제거·프레임 추출). 그림이 없으면 아래 한 장짜리로 그림
+  const wf='v_bean_w'+(1+(Math.floor(e.ph*.9)%6+6)%6);
+  if(e.skin==='bean'&&SPR[wf]&&e.y>=GROUND-1){const st=Math.sin(e.ph*1.8);artShadow(e.x,e.y+2,20);art(wf,e.x,e.y+4-Math.abs(st)*2,80,{sx:1.15});return}
   if(SPR.v_bean){const st=Math.sin(e.ph);artShadow(e.x,e.y+2,20);art('v_bean',e.x,e.y+4-Math.abs(st)*4,80,{sy:1+st*.04,sx:1-st*.04});return}
   const x=e.x,y=e.y,step=Math.sin(e.ph)*3,light=e.hop;
   ctx.save();ctx.translate(x,y);
