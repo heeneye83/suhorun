@@ -1598,6 +1598,11 @@ const mult=()=>(S.boost>0||S.roarT>0)?2:1;
 function addBonus(n,x,y,c){const v=n*mult();S.bonus+=v;if(x!=null)floatText('+'+v,x,y,c);return v}
 function burst(x,y,n,colors,sp,type){sp=sp||220;for(let i=0;i<n;i++){const a=rand(0,Math.PI*2),v=rand(sp*.3,sp);
   S.parts.push({type:type||'dot',x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-sp*.3,life:rand(.4,.8),max:.8,c:colors[i%colors.length],s:rand(3,7),r:rand(0,6),vr:rand(-8,8)})}}
+// 쿠폰·스탬프 획득 효과 — PixelFX(patch-gg/pixelfx, MIT)의 collect-burst 연출을 옮김: 흰 번쩍임·빛 십자 → 링 두 겹 → 휘어 나가다 멈추며 깜빡이는 반짝이
+function collectBurst(x,y,c){S.parts.push({type:'flash',x,y,vx:0,vy:0,life:.16,max:.16,c,s:0,r:0,vr:0});
+  S.parts.push({type:'ring',x,y,vx:0,vy:0,life:.32,max:.32,c:'#ffffff',s:34,r:0,vr:0},{type:'ring',x,y,vx:0,vy:0,life:.5,max:.5,c,s:24,r:0,vr:0,soft:1});
+  for(let i=0;i<14;i++){const a=i/14*Math.PI*2+rand(-.2,.2),v=rand(190,300)*(i%3?.85:1.12);
+    S.parts.push({type:'twk',x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:rand(.75,1.15),max:1.15,c:i%4===0?'#ffffff':i%2?'#fff3b0':c,s:i%3?rand(1.6,2.6):3.4,r:0,vr:(i%2?1:-1)*rand(2.5,5),ph:rand(0,6),tr:[]})}}
 function floatText(text,x,y,c){S.parts.push({type:'text',text,x,y,vx:0,vy:-60,life:1,max:1,c:c||'#fff6e0'})}
 function banner(text,dur,c){S.banner={text,t:0,dur:dur||1.6,c}}
 function zap(x0,y0,x1,y1){const pts=[[x0,y0]];const n=7;for(let i=1;i<n;i++){const t=i/n;pts.push([x0+(x1-x0)*t+rand(-18,18),y0+(y1-y0)*t+rand(-10,10)])}pts.push([x1,y1]);S.zaps.push({pts,life:.35})}
@@ -1637,7 +1642,7 @@ function rescueStore(pk){const has=S.coupons.some(c=>c.name===pk.st.name);if(!ha
     if(seasonDone())setTimeout(()=>{if(phase==='play')banner('스탬프 7개 완성! 쿠폰북 추첨 응모 자격을 얻었어요',2.8,'#c99a1e')},2400);
     else if(stampN()>=ALL_STORES.length)setTimeout(()=>{if(phase==='play')banner('가게 스탬프 완성! 마지막 보스를 물리치면 수호 완료',2.6,'#c99a1e')},2400)}
   else banner(`${st.name} 또 구출! 스탬프는 이미 받았어요 · +300점`,2,st.color);
-  burst(W/2,170,30,['#ffdc66','#fff6e0',st.color],320,'star')}
+  burst(W/2,170,30,['#ffdc66','#fff6e0',st.color],320,'star');collectBurst(W/2,170,st.color||'#ffdc66')}
 function failStore(pk){pk.failed=true;sfx('fail');banner(`아쉬워요! ${pk.st.name} 구출 실패`,1.6,'#8a7472')}
 function spoilPerfect(){for(const k in S.packs){const q=S.packs[k];if(!q.done&&!q.failed&&q.perfect){q.perfect=false;floatText('퍼펙트 실패',p.x,p.y-120,'#ffb4a2')}}}
 function hurt(){if(S.inv>0||S.roarT>0||S.carry>0||S.stage==='clear')return;spoilPerfect();
@@ -1778,10 +1783,12 @@ function update(dt){
     if(p.on&&overPit(p.x))p.on=false;
     if(!p.on){p.vy+=g*dt;p.y+=p.vy*dt;
       const pit=overPit(p.x);
-      if(p.y>=GROUND&&p.prevY<=GROUND+4&&!pit){p.y=GROUND;p.vy=0;p.on=true;p.jumps=0}
+      if(p.y>=GROUND&&p.prevY<=GROUND+4&&!pit){p.y=GROUND;p.vy=0;p.on=true;p.jumps=0;
+        if(S.tAll-(p.buf||-9)<JUMP_BUFFER){p.buf=-9;groundJump(held)}}
       else if(pit&&pit.gold&&p.y>GROUND+12)enterWater();
       else if(p.y>GROUND+70)fall()}
   }
+  if(p.on&&!p.water&&S.carry<=0)p.lastOn=S.tAll;
   if(!p.water&&p.y<60){p.y=60;if(p.vy<0)p.vy=0}
   if(p.on&&S.carry<=0){const fi=runFrame();if(fi!==p.stride&&(p.stride=fi,fi%4===2)){for(let i=0;i<3;i++)S.parts.push({type:'dot',x:p.x-14+rand(-4,4),y:GROUND-3,vx:-rand(60,140),vy:-rand(20,70),life:.35,max:.35,c:'rgba(214,190,150,.9)',s:rand(2.5,4.5),r:0,vr:0})}}
 
@@ -1832,7 +1839,10 @@ function update(dt){
   S.items=S.items.filter(i=>!i.got&&i.x>-60);
   S.pits=S.pits.filter(q=>q.x+q.w>-60);
   S.shops=S.shops.filter(s=>s.x+s.w>-40);
-  for(const q of S.parts){q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;if(q.type!=='text'&&q.type!=='bub')q.vy+=500*dt;q.r+=q.vr*dt}
+  for(const q of S.parts){q.life-=dt;
+    if(q.type==='twk'){q.tr.unshift([q.x,q.y]);if(q.tr.length>4)q.tr.pop();const age=q.max-q.life,sp=Math.hypot(q.vx,q.vy)*Math.max(0,1-4.3*dt),an=Math.atan2(q.vy,q.vx)+q.vr*dt*Math.max(0,1-age*1.5);q.vx=Math.cos(an)*sp;q.vy=Math.sin(an)*sp+6*age;q.x+=q.vx*dt;q.y+=q.vy*dt;continue}
+    if(q.type==='flash'||q.type==='ring')continue;
+    q.x+=q.vx*dt;q.y+=q.vy*dt;if(q.type!=='text'&&q.type!=='bub')q.vy+=500*dt;q.r+=q.vr*dt}
   S.parts=S.parts.filter(q=>q.life>0);
   for(const z of S.zaps)z.life-=dt;S.zaps=S.zaps.filter(z=>z.life>0);
   if(S.banner){S.banner.t+=dt;if(S.banner.t>S.banner.dur)S.banner=null}
@@ -2179,6 +2189,12 @@ function drawParts(){for(const q of S.parts){const a=clamp(q.life/q.max,0,1);ctx
   if(q.type==='text'){ctx.fillStyle=q.c;ctx.font=`20px ${FD}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=4;ctx.strokeStyle='rgba(36,22,13,.6)';ctx.strokeText(q.text,q.x,q.y);ctx.fillText(q.text,q.x,q.y)}
   else if(q.type==='star'){ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.r);ctx.fillStyle=q.c;ctx.beginPath();for(let i=0;i<10;i++){const rr2=i%2?q.s*.45:q.s*1.3;const an=i*Math.PI/5;ctx.lineTo(Math.cos(an)*rr2,Math.sin(an)*rr2)}ctx.closePath();ctx.fill();ctx.restore()}
   else if(q.type==='bub'){ctx.fillStyle='rgba(255,255,255,.14)';ctx.strokeStyle='rgba(255,252,235,.85)';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(q.x,q.y,q.s,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(q.x-q.s*.35,q.y-q.s*.35,Math.max(.8,q.s*.28),0,7);ctx.fill()}
+  else if(q.type==='flash'){const k=a;ctx.globalAlpha=1;ctx.save();ctx.translate(q.x,q.y);ctx.globalCompositeOperation='lighter';
+    const g=ctx.createRadialGradient(0,0,0,0,0,40*k+8);g.addColorStop(0,'rgba(255,255,255,'+(.9*k)+')');g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,40*k+8,0,7);ctx.fill();
+    ctx.strokeStyle='#ffffff';ctx.lineCap='round';for(const[dx,dy,l]of[[1,0,1],[-1,0,1],[0,1,.6],[0,-1,.6]]){ctx.lineWidth=3*k+1;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(dx*52*l*k,dy*52*l*k);ctx.stroke()}ctx.restore()}
+  else if(q.type==='ring'){const u=1-a,r=q.soft?4+q.s*(1-Math.pow(1-u,3)):6+q.s*(1-Math.pow(2,-10*u))*1.6;ctx.globalAlpha=q.soft?a:Math.min(1,1.3-u*1.2);ctx.strokeStyle=q.c;ctx.lineWidth=q.soft?Math.max(1,5*a):2;ctx.beginPath();ctx.arc(q.x,q.y,r,0,7);ctx.stroke()}
+  else if(q.type==='twk'){const k=a;ctx.globalAlpha=1;q.tr.forEach(([x,y],i)=>{if(!i)return;ctx.globalAlpha=(1-i/4)*k;ctx.fillStyle=q.c;ctx.fillRect(x-1.5,y-1.5,3,3)});
+    if(!(k<.3&&Math.sin((q.max-q.life)*40+q.ph)<0)){const tw=.65+.35*Math.sin((q.max-q.life)*26+q.ph),z=q.s*tw*Math.min(1,k*2.5)*3;ctx.globalAlpha=Math.min(1,k*1.4);ctx.fillStyle='rgba(58,31,10,.75)';ctx.fillRect(q.x-z-1.5,q.y-2.5,z*2+3,5);ctx.fillRect(q.x-2.5,q.y-z-1.5,5,z*2+3);ctx.fillStyle=q.c;ctx.fillRect(q.x-z,q.y-1.2,z*2,2.4);ctx.fillRect(q.x-1.2,q.y-z,2.4,z*2);ctx.fillStyle='#fff';ctx.fillRect(q.x-1.5,q.y-1.5,3,3)}}
   else{ctx.fillStyle=q.c;ctx.beginPath();ctx.arc(q.x,q.y,q.s,0,7);ctx.fill()}}ctx.globalAlpha=1}
 function drawZaps(){if(S.zaps.length){const z0=S.zaps[0],k=1-z0.life/.35,o=z0.pts[0];ctx.lineWidth=4;
     for(let i=0;i<2;i++){const al=Math.max(0,.7-k-i*.2);if(al<=0)continue;ctx.strokeStyle=`rgba(111,242,214,${al})`;ctx.lineWidth=4-i*1.5;ctx.beginPath();ctx.arc(o[0],o[1],20+(k+i*.25)*150,0,7);ctx.stroke()}}
@@ -2325,8 +2341,12 @@ function showEntry(){
 /* ================= input ================= */
 let held=false;
 function press(){if(held)return;held=true;if(S&&S.gacha){gachaSkip();return}if(phase!=='play'||S.carry>0||S.stage==='clear')return;
-  if(p.on){p.vy=-640;p.on=false;p.jumps=1;p.hold=true;p.holdT=0;sfx('jump')}
+  // 점프 손맛(게임데브 스킬 platformer 규칙): 땅을 막 벗어난 0.1초 안이면 땅 점프로 인정(코요테 타임)
+  if(p.on||(!p.water&&p.jumps===0&&S.tAll-(p.lastOn||-9)<COYOTE))groundJump(true);
+  else if(p.jumps>=2){p.buf=S.tAll}  // 착지 직전에 누른 점프는 0.12초 기억했다가 착지하자마자 실행(점프 버퍼)
   else if(p.jumps<2){p.vy=-600;p.jumps=2;p.hold=true;p.holdT=0;sfx('dbl');burst(p.x,p.y,8,['#fff6e0','#ffdc66'],140)}}
+const COYOTE=.1,JUMP_BUFFER=.12;
+function groundJump(hold){p.vy=-640;p.on=false;p.jumps=1;p.hold=!!hold;p.holdT=0;p.lastOn=-9;sfx('jump');if(!hold&&p.vy<-320)p.vy*=.6}
 function release(){held=false;p.hold=false;if(p.vy<-320)p.vy*=.6}
 const JUMP=new Set(['Space','ArrowUp','KeyW']);
 addEventListener('keydown',e=>{
